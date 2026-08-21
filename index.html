@@ -131,6 +131,9 @@ tbody tr:hover{ background:#FAFBFD; }
 .form-actions{ grid-column:1 / -1; margin-top:6px; }
 
 .resumen-grid{ display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:16px; align-items:start; }
+
+.config-sections{ display:flex; flex-direction:column; gap:26px; max-width:720px; }
+.config-block h3{ font-family:'Fraunces',serif; font-size:16px; font-weight:600; color:var(--brand-dark); margin-bottom:6px; }
 .stat-card{ background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:16px 18px; box-shadow:var(--shadow); }
 .stat-card-accent{ border-color:var(--accent); background:var(--accent-soft); }
 .stat-card-title{ font-family:'Fraunces',serif; font-size:14.5px; font-weight:600; margin-bottom:10px; color:var(--brand-dark); }
@@ -876,10 +879,9 @@ function layout() {
           <button class="assoc-item ${a.id === state.selectedId ? "active" : ""}" data-action="select-assoc" data-id="${a.id}">
             ${ICONS.building}
             <span class="assoc-name">${escapeHtml(a.name)}</span>
-            ${state.adminUnlocked ? `<span class="assoc-del" data-action="delete-assoc" data-id="${a.id}" title="Eliminar">${ICONS.trash}</span>` : ""}
           </button>`).join("")}
       </div>
-      <button class="btn btn-outline new-assoc-btn" data-action="open-config">${ICONS.gear} <span>Configuración</span></button>
+      <button class="btn btn-outline new-assoc-btn" data-action="set-tab" data-tab="config">${ICONS.gear} <span>Configuración</span></button>
       <div class="sync-status"><span class="sync-dot"></span> ${state.adminUnlocked ? "Acceso de administrador activo" : "Conectado a Firestore"}</div>
     </div>
     <div class="main">${mainContent()}</div>
@@ -888,33 +890,40 @@ function layout() {
 
 function mainContent() {
   const assoc = state.associations.find((a) => a.id === state.selectedId);
-  if (!assoc) {
-    return `
-      <div class="empty-state">
-        <h2>Crea tu primera asociación</h2>
-        <p>Usa el botón "Nueva asociación" en el panel izquierdo para empezar a registrar socios y empleados.</p>
-      </div>`;
-  }
   return `
     <header class="main-head">
-      <div><div class="eyebrow">Asoc. y Compañía</div><h1>${escapeHtml(assoc.name)}</h1></div>
+      <div><div class="eyebrow">Asoc. y Compañía</div><h1>${assoc ? escapeHtml(assoc.name) : "Sin asociación seleccionada"}</h1></div>
       <div class="main-actions">
-        <input type="file" id="file-input" accept=".xlsx,.xls" style="display:none" />
-        ${state.tab !== "resumen"
-          ? `<button class="btn btn-outline" data-action="import-excel">${ICONS.upload} Subir Excel de ${state.tab === "empleados" ? "empleados" : "socios"}</button>`
-          : ""}
-        <button class="btn btn-primary" data-action="export-excel">${ICONS.download} Descargar Excel</button>
+        ${assoc && (state.tab === "socios" || state.tab === "empleados") ? `
+          <input type="file" id="file-input" accept=".xlsx,.xls" style="display:none" />
+          <button class="btn btn-outline" data-action="import-excel">${ICONS.upload} Subir Excel de ${state.tab === "empleados" ? "empleados" : "socios"}</button>
+        ` : ""}
+        ${assoc ? `<button class="btn btn-primary" data-action="export-excel">${ICONS.download} Descargar Excel</button>` : ""}
       </div>
     </header>
     <nav class="tabs">
       <button class="tab ${state.tab === "socios" ? "active" : ""}" data-action="set-tab" data-tab="socios">${ICONS.users} Socios <span class="tab-count">${state.socios.length}</span></button>
       <button class="tab ${state.tab === "empleados" ? "active" : ""}" data-action="set-tab" data-tab="empleados">${ICONS.briefcase} Empleados <span class="tab-count">${state.empleados.length}</span></button>
       <button class="tab ${state.tab === "resumen" ? "active" : ""}" data-action="set-tab" data-tab="resumen">${ICONS.pie} Resumen</button>
+      <button class="tab ${state.tab === "config" ? "active" : ""}" data-action="set-tab" data-tab="config">${state.adminUnlocked ? ICONS.gear : ICONS.lock} Configuración</button>
     </nav>
     <div class="tab-body">
-      ${state.tab === "socios" ? sociosTab() : state.tab === "empleados" ? empleadosTab() : resumenTab()}
+      ${state.tab === "config" ? configTab()
+        : !assoc ? emptyAssocPrompt()
+        : state.tab === "socios" ? sociosTab()
+        : state.tab === "empleados" ? empleadosTab()
+        : resumenTab()}
     </div>
   `;
+}
+
+function emptyAssocPrompt() {
+  return `
+    <div class="empty-state">
+      <h2>Crea tu primera asociación</h2>
+      <p>Entra a la pestaña Configuración para crear tu primera asociación o compañía.</p>
+      <button class="btn btn-primary" data-action="set-tab" data-tab="config" style="margin-top:10px">${ICONS.gear} Ir a Configuración</button>
+    </div>`;
 }
 
 /* ---- socios tab ---- */
@@ -939,7 +948,7 @@ function sociosTableInner(list) {
     <div class="table-wrap"><table>
       <thead><tr>
         <th>Apellidos y nombres</th><th>Cédula</th><th>Género</th><th>¿Trabaja?</th>
-        <th>Formación</th><th>Discapacidad</th><th>Grupo étnico</th><th>Edad</th><th></th>
+        <th>Formación</th><th>Discapacidad</th><th>Grupo étnico</th><th>Edad</th>
       </tr></thead>
       <tbody>
         ${list.map((s) => {
@@ -951,12 +960,6 @@ function sociosTableInner(list) {
             <td>${s.genero || "—"}</td><td>${s.trabaja || "—"}</td><td>${s.formacion || "—"}</td>
             <td>${s.discapacidad && s.discapacidad !== "NINGUNA" ? `${s.discapacidad}${s.discapacidadPct ? " " + s.discapacidadPct + "%" : ""}` : "—"}</td>
             <td>${s.etnia || "—"}</td><td>${age ?? "—"}</td>
-            <td class="col-actions">
-              ${state.adminUnlocked
-                ? `<button class="icon-btn" data-action="edit-socio" data-id="${s.id}" title="Editar">${ICONS.pencil}</button>
-                   <button class="icon-btn icon-btn-danger" data-action="delete-socio" data-id="${s.id}" title="Eliminar">${ICONS.trash}</button>`
-                : `<button class="icon-btn" data-action="open-config" title="Desbloquea Configuración para editar o eliminar">${ICONS.lock}</button>`}
-            </td>
           </tr>`;
         }).join("")}
       </tbody>
@@ -984,7 +987,7 @@ function empleadosTableInner(list) {
   }
   return `
     <div class="table-wrap"><table>
-      <thead><tr><th>Nombre</th><th>Cédula</th><th>Cargo</th><th>Fecha de ingreso</th><th>Fecha de salida</th><th>Motivo de salida</th><th></th></tr></thead>
+      <thead><tr><th>Nombre</th><th>Cédula</th><th>Cargo</th><th>Fecha de ingreso</th><th>Fecha de salida</th><th>Motivo de salida</th></tr></thead>
       <tbody>
         ${list.map((e) => `
           <tr>
@@ -994,12 +997,6 @@ function empleadosTableInner(list) {
             <td>${formatDateDisplay(e.fechaIngreso)}</td>
             <td>${formatDateDisplay(e.fechaSalida)}</td>
             <td>${escapeHtml(e.motivoSalida) || "—"}</td>
-            <td class="col-actions">
-              ${state.adminUnlocked
-                ? `<button class="icon-btn" data-action="edit-empleado" data-id="${e.id}" title="Editar">${ICONS.pencil}</button>
-                   <button class="icon-btn icon-btn-danger" data-action="delete-empleado" data-id="${e.id}" title="Eliminar">${ICONS.trash}</button>`
-                : `<button class="icon-btn" data-action="open-config" title="Desbloquea Configuración para editar o eliminar">${ICONS.lock}</button>`}
-            </td>
           </tr>`).join("")}
       </tbody>
     </table></div>
@@ -1033,6 +1030,113 @@ function resumenTab() {
       <div class="total-banner"><span>Total socios registrados</span><strong>${s.totalSocios}</strong></div>
     </div>
   `;
+}
+
+/* ---- configuración tab (self-contained, matches previous systems' pattern) ---- */
+
+function configTab() {
+  if (!state.adminUnlocked) {
+    return `
+      <div class="stat-card" style="max-width:380px">
+        <p class="hint" style="margin-bottom:14px">
+          Ingresa la clave de acceso para crear o eliminar asociaciones y compañías, y para editar o eliminar socios y empleados.
+        </p>
+        <form id="config-password-form">
+          <label class="field"><span>Clave de acceso</span><input type="password" name="password" required placeholder="••••" autofocus /></label>
+          ${state.configError ? `<p style="color:var(--danger); font-size:12.5px; margin-top:8px">${escapeHtml(state.configError)}</p>` : ""}
+          <button type="submit" class="btn btn-primary" style="margin-top:14px">Desbloquear</button>
+        </form>
+      </div>`;
+  }
+
+  const assoc = state.associations.find((a) => a.id === state.selectedId);
+
+  return `
+    <div class="config-sections">
+      <p class="hint" style="margin-bottom:18px; display:flex; align-items:center; gap:10px">
+        ${ICONS.lock} Acceso de administrador activo.
+        <button class="btn btn-ghost btn-sm" data-action="lock-config">Bloquear configuración</button>
+      </p>
+
+      <section class="config-block">
+        <h3>Asociaciones y compañías</h3>
+        <form id="config-new-assoc-form" style="display:flex; gap:8px; margin:10px 0 14px">
+          <input name="name" placeholder="Nombre de la nueva asociación o compañía" style="flex:1; border:1px solid var(--line); border-radius:8px; padding:9px 11px; font-size:14px;" />
+          <button type="submit" class="btn btn-primary btn-sm">${ICONS.plus} Agregar</button>
+        </form>
+        ${state.associations.length === 0
+          ? `<div class="empty-table">Todavía no hay asociaciones ni compañías.</div>`
+          : `<div class="table-wrap"><table><tbody>
+              ${state.associations.map((a) => `
+                <tr>
+                  <td class="col-name">${escapeHtml(a.name)}${a.id === state.selectedId ? ` <span class="hint">(seleccionada)</span>` : ""}</td>
+                  <td class="col-actions"><button class="icon-btn icon-btn-danger" data-action="delete-assoc" data-id="${a.id}" title="Eliminar">${ICONS.trash}</button></td>
+                </tr>`).join("")}
+            </tbody></table></div>`}
+      </section>
+
+      <section class="config-block">
+        <h3>Socios${assoc ? ` — ${escapeHtml(assoc.name)}` : ""}</h3>
+        ${!assoc
+          ? `<p class="hint">Selecciona una asociación en el panel izquierdo para administrar sus socios.</p>`
+          : state.socios.length === 0
+            ? `<div class="empty-table">No hay socios registrados.</div>`
+            : `<div class="table-wrap">${configSociosTableInner(state.socios)}</div>`}
+      </section>
+
+      <section class="config-block">
+        <h3>Empleados${assoc ? ` — ${escapeHtml(assoc.name)}` : ""}</h3>
+        ${!assoc
+          ? `<p class="hint">Selecciona una asociación en el panel izquierdo para administrar sus empleados.</p>`
+          : state.empleados.length === 0
+            ? `<div class="empty-table">No hay empleados registrados.</div>`
+            : `<div class="table-wrap">${configEmpleadosTableInner(state.empleados)}</div>`}
+      </section>
+
+      <section class="config-block">
+        <h3>Cambiar clave de acceso</h3>
+        <form id="config-change-password-form" style="display:grid; gap:10px; max-width:320px; margin-top:10px">
+          <label class="field"><span>Nueva clave</span><input type="password" name="newPw" required minlength="4" placeholder="Mínimo 4 caracteres" /></label>
+          <label class="field"><span>Confirmar nueva clave</span><input type="password" name="newPw2" required minlength="4" placeholder="Repite la nueva clave" /></label>
+          ${state.pwChangeMessage ? `<p style="font-size:12.5px; color:${state.pwChangeMessage.startsWith("✓") ? "var(--ok)" : "var(--danger)"}">${escapeHtml(state.pwChangeMessage)}</p>` : ""}
+          <button type="submit" class="btn btn-outline btn-sm" style="justify-self:start">Guardar nueva clave</button>
+        </form>
+      </section>
+    </div>`;
+}
+
+function configSociosTableInner(list) {
+  return `<table>
+    <thead><tr><th>Apellidos y nombres</th><th>Cédula</th><th></th></tr></thead>
+    <tbody>
+      ${list.map((s) => `
+        <tr>
+          <td class="col-name">${escapeHtml(s.nombre)}</td>
+          <td class="mono">${escapeHtml(s.cedula) || "—"}</td>
+          <td class="col-actions">
+            <button class="icon-btn" data-action="edit-socio" data-id="${s.id}" title="Editar">${ICONS.pencil}</button>
+            <button class="icon-btn icon-btn-danger" data-action="delete-socio" data-id="${s.id}" title="Eliminar">${ICONS.trash}</button>
+          </td>
+        </tr>`).join("")}
+    </tbody>
+  </table>`;
+}
+
+function configEmpleadosTableInner(list) {
+  return `<table>
+    <thead><tr><th>Nombre</th><th>Cédula</th><th></th></tr></thead>
+    <tbody>
+      ${list.map((e) => `
+        <tr>
+          <td class="col-name">${escapeHtml(e.nombre)}</td>
+          <td class="mono">${escapeHtml(e.cedula) || "—"}</td>
+          <td class="col-actions">
+            <button class="icon-btn" data-action="edit-empleado" data-id="${e.id}" title="Editar">${ICONS.pencil}</button>
+            <button class="icon-btn icon-btn-danger" data-action="delete-empleado" data-id="${e.id}" title="Eliminar">${ICONS.trash}</button>
+          </td>
+        </tr>`).join("")}
+    </tbody>
+  </table>`;
 }
 
 /* ---- modal (socio / empleado / confirm / new-assoc) ---- */
@@ -1080,50 +1184,6 @@ function modalHtml(m) {
         mal digitada — corrígelo directamente en la tabla y vuelve a intentar si hace falta.
       </p>
       <div class="modal-actions"><button class="btn btn-primary" data-action="close-modal">Entendido</button></div>
-    </div></div>`;
-  }
-  if (m.type === "config") {
-    if (!state.adminUnlocked) {
-      return `<div class="modal-overlay"><div class="modal" style="max-width:400px" data-stop>
-        <div class="modal-head"><h3>Configuración</h3><button class="icon-btn" data-action="close-modal">${ICONS.x}</button></div>
-        <p class="hint" style="margin-bottom:14px">Ingresa la clave de acceso para crear o eliminar asociaciones y compañías, y para editar o eliminar socios y empleados.</p>
-        <form data-action="submit-config-password">
-          <label class="field"><span>Clave de acceso</span><input type="password" name="password" autofocus required placeholder="••••" /></label>
-          ${state.configError ? `<p style="color:var(--danger); font-size:12.5px; margin:8px 0 0">${escapeHtml(state.configError)}</p>` : ""}
-          <div class="modal-actions form-actions" style="margin-top:16px"><button type="button" class="btn btn-ghost" data-action="close-modal">Cancelar</button><button type="submit" class="btn btn-primary">Desbloquear</button></div>
-        </form>
-      </div></div>`;
-    }
-    return `<div class="modal-overlay"><div class="modal" data-stop>
-      <div class="modal-head"><h3>Configuración</h3><button class="icon-btn" data-action="close-modal">${ICONS.x}</button></div>
-      <p class="hint" style="margin-bottom:16px">${ICONS.lock} Acceso de administrador activo — ahora puedes crear o eliminar asociaciones y compañías, y editar o eliminar socios y empleados desde sus tablas.</p>
-
-      <form data-action="submit-new-assoc" style="display:flex; gap:8px; margin-bottom:16px">
-        <input name="name" placeholder="Nombre de la nueva asociación o compañía" style="flex:1; border:1px solid var(--line); border-radius:8px; padding:9px 11px; font-size:14px;" />
-        <button type="submit" class="btn btn-primary btn-sm">${ICONS.plus} Agregar</button>
-      </form>
-
-      <div class="table-wrap" style="margin-bottom:16px">
-        ${state.associations.length === 0
-          ? `<div class="empty-table">Todavía no hay asociaciones ni compañías.</div>`
-          : `<table><tbody>
-              ${state.associations.map((a) => `
-                <tr><td class="col-name">${escapeHtml(a.name)}</td>
-                <td class="col-actions"><button class="icon-btn icon-btn-danger" data-action="delete-assoc" data-id="${a.id}" title="Eliminar">${ICONS.trash}</button></td></tr>`).join("")}
-            </tbody></table>`}
-      </div>
-
-      <div style="border-top:1px solid var(--line); padding-top:16px; margin-bottom:16px">
-        <div class="stat-card-title" style="margin-bottom:10px">Cambiar clave de acceso</div>
-        <form data-action="submit-change-password" style="display:grid; gap:10px">
-          <label class="field"><span>Nueva clave</span><input type="password" name="newPw" required minlength="4" placeholder="Mínimo 4 caracteres" /></label>
-          <label class="field"><span>Confirmar nueva clave</span><input type="password" name="newPw2" required minlength="4" placeholder="Repite la nueva clave" /></label>
-          ${state.pwChangeMessage ? `<p style="font-size:12.5px; color:${state.pwChangeMessage.startsWith("✓") ? "var(--ok)" : "var(--danger)"}">${escapeHtml(state.pwChangeMessage)}</p>` : ""}
-          <button type="submit" class="btn btn-outline btn-sm" style="justify-self:start">Guardar nueva clave</button>
-        </form>
-      </div>
-
-      <div class="modal-actions"><button class="btn btn-ghost" data-action="lock-config">${ICONS.lock} Bloquear configuración</button></div>
     </div></div>`;
   }
   if (m.type === "socio") {
@@ -1191,63 +1251,6 @@ function attachModalEvents() {
     const cb = state.modal.onConfirm;
     state.modal = null; renderModal();
     if (cb) cb();
-  });
-
-  const configPwForm = root.querySelector("[data-action='submit-config-password']");
-  if (configPwForm) configPwForm.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const pw = String(new FormData(e.target).get("password") || "");
-    if (pw === getAdminPassword()) {
-      state.adminUnlocked = true;
-      state.configError = "";
-    } else {
-      state.configError = "Clave incorrecta. Intenta de nuevo.";
-    }
-    renderModal();
-    renderAll();
-  });
-
-  const lockBtn = root.querySelector("[data-action='lock-config']");
-  if (lockBtn) lockBtn.addEventListener("click", () => {
-    state.adminUnlocked = false;
-    state.modal = null;
-    renderModal();
-    renderAll();
-    showToast("Configuración bloqueada");
-  });
-
-  const changePwForm = root.querySelector("[data-action='submit-change-password']");
-  if (changePwForm) changePwForm.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const fd = new FormData(e.target);
-    const p1 = String(fd.get("newPw") || "");
-    const p2 = String(fd.get("newPw2") || "");
-    if (p1.length < 4) {
-      state.pwChangeMessage = "La clave debe tener al menos 4 caracteres.";
-      renderModal();
-    } else if (p1 !== p2) {
-      state.pwChangeMessage = "Las dos claves no coinciden.";
-      renderModal();
-    } else {
-      try {
-        await setAdminPassword(p1);
-        state.pwChangeMessage = "✓ Clave actualizada correctamente.";
-        showToast("Clave de acceso actualizada");
-      } catch (err) {
-        console.error(err);
-        state.pwChangeMessage = "No se pudo guardar la nueva clave. Intenta de nuevo.";
-      }
-      renderModal();
-    }
-  });
-
-  const newAssocForm = root.querySelector("[data-action='submit-new-assoc']");
-  if (newAssocForm) newAssocForm.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const name = String(new FormData(e.target).get("name") || "").trim();
-    if (!name) return;
-    addAssociation(name);
-    renderModal(); // keep the config panel open, list refreshes on next renderAll from addAssociation
   });
 
   const socioForm = root.querySelector("[data-action='submit-socio']");
@@ -1374,6 +1377,52 @@ function attachDelegatedEvents() {
     else handleExcelFile(f);
   });
 
+  const configPwForm = document.getElementById("config-password-form");
+  if (configPwForm) configPwForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const pw = String(new FormData(e.target).get("password") || "");
+    if (pw === getAdminPassword()) {
+      state.adminUnlocked = true;
+      state.configError = "";
+    } else {
+      state.configError = "Clave incorrecta. Intenta de nuevo.";
+    }
+    renderAll();
+  });
+
+  const configNewAssocForm = document.getElementById("config-new-assoc-form");
+  if (configNewAssocForm) configNewAssocForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const name = String(new FormData(e.target).get("name") || "").trim();
+    if (!name) return;
+    addAssociation(name);
+  });
+
+  const configChangePwForm = document.getElementById("config-change-password-form");
+  if (configChangePwForm) configChangePwForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const p1 = String(fd.get("newPw") || "");
+    const p2 = String(fd.get("newPw2") || "");
+    if (p1.length < 4) {
+      state.pwChangeMessage = "La clave debe tener al menos 4 caracteres.";
+      renderAll();
+    } else if (p1 !== p2) {
+      state.pwChangeMessage = "Las dos claves no coinciden.";
+      renderAll();
+    } else {
+      try {
+        await setAdminPassword(p1);
+        state.pwChangeMessage = "✓ Clave actualizada correctamente.";
+        showToast("Clave de acceso actualizada");
+      } catch (err) {
+        console.error(err);
+        state.pwChangeMessage = "No se pudo guardar la nueva clave. Intenta de nuevo.";
+      }
+      renderAll();
+    }
+  });
+
   if (delegatedAttached) return;
   delegatedAttached = true;
 
@@ -1388,8 +1437,16 @@ function attachDelegatedEvents() {
       openConfirm(`¿Eliminar la asociación "${a?.name}" y todos sus socios y empleados? Esta acción no se puede deshacer.`,
         () => deleteAssociationCascade(el.dataset.id, a?.name));
     }
-    else if (action === "open-config") { state.modal = { type: "config" }; state.configError = ""; state.pwChangeMessage = ""; renderModal(); }
-    else if (action === "set-tab") { state.tab = el.dataset.tab; renderAll(); }
+    else if (action === "lock-config") {
+      state.adminUnlocked = false;
+      showToast("Configuración bloqueada");
+      renderAll();
+    }
+    else if (action === "set-tab") {
+      state.tab = el.dataset.tab;
+      if (state.tab === "config") { state.configError = ""; state.pwChangeMessage = ""; }
+      renderAll();
+    }
     else if (action === "import-excel") { document.getElementById("file-input")?.click(); }
     else if (action === "export-excel") { exportExcel(); }
     else if (action === "new-socio") {
